@@ -11,6 +11,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDate;
 import java.util.Map;
 
 @RestController
@@ -40,6 +41,7 @@ public class TaskController {
         @RequestParam(required = false) TaskPriority priority,
         @RequestParam(required = false) Long assigneeId,
         @RequestParam(required = false) String q,
+        @RequestParam(defaultValue = "false") boolean overdueOnly,
         @RequestParam(defaultValue = "0") int page,
         @RequestParam(defaultValue = "20") int size
     ) {
@@ -50,6 +52,7 @@ public class TaskController {
             priority,
             assigneeId,
             q,
+            overdueOnly ? LocalDate.now() : null,
             PageRequest.of(Math.max(page, 0), clampedSize, Sort.by(Sort.Direction.DESC, "createdAt"))
         );
     }

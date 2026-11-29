@@ -10,6 +10,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
@@ -26,6 +27,14 @@ public interface TaskItemRepository extends JpaRepository<TaskItem, Long> {
           AND (:priority IS NULL OR t.priority = :priority)
           AND (:assigneeId IS NULL OR t.assignee.id = :assigneeId)
           AND (:search IS NULL OR LOWER(t.title) LIKE LOWER(CONCAT('%', :search, '%')))
+          AND (
+              :overdueBefore IS NULL OR (
+                  t.dueDate IS NOT NULL
+                  AND t.dueDate < :overdueBefore
+                  AND t.status <> agency.shss7.taskflow.domain.TaskStatus.DONE
+                  AND t.status <> agency.shss7.taskflow.domain.TaskStatus.ARCHIVED
+              )
+          )
     """)
     Page<TaskItem> searchTasks(
         @Param("projectId") Long projectId,
@@ -33,6 +42,7 @@ public interface TaskItemRepository extends JpaRepository<TaskItem, Long> {
         @Param("priority") TaskPriority priority,
         @Param("assigneeId") Long assigneeId,
         @Param("search") String search,
+        @Param("overdueBefore") LocalDate overdueBefore,
         Pageable pageable
     );
 

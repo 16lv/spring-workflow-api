@@ -39,6 +39,15 @@ public class ProjectController {
         return workflowService.getProjectByCode(code);
     }
 
+    @PatchMapping("/{code}")
+    public ProjectResponse updateProject(
+        @PathVariable String code,
+        @Valid @RequestBody UpdateProjectRequest request,
+        Authentication authentication
+    ) {
+        return workflowService.updateProjectByCode(code, request, authentication.getName());
+    }
+
     @DeleteMapping("/{code}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteProject(@PathVariable String code, Authentication authentication) {

@@ -13,6 +13,7 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
@@ -76,6 +77,26 @@ public class WorkflowService {
         Project project = projectRepository.findByCodeIgnoreCase(code)
             .orElseThrow(() -> new EntityNotFoundException("Project with code '" + code + "' not found"));
         return toProjectResponse(project);
+    }
+
+    @Transactional
+    public ProjectResponse updateProjectByCode(
+        String code,
+        UpdateProjectRequest request,
+        String requesterEmail
+    ) {
+        Project project = projectRepository.findByCodeIgnoreCase(code)
+            .orElseThrow(() -> new EntityNotFoundException("Project with code '" + code + "' not found"));
+        if (!project.getOwner().getEmail().equalsIgnoreCase(requesterEmail)) {
+            throw new AccessDeniedException("Only the project owner can update project '" + project.getCode() + "'");
+        }
+        if (request.name() != null && !request.name().isBlank()) {
+            project.setName(request.name());
+        }
+        if (request.description() != null) {
+            project.setDescription(request.description());
+        }
+        return toProjectResponse(projectRepository.save(project));
     }
 
     @Transactional
@@ -175,11 +196,12 @@ public class WorkflowService {
         TaskPriority priority,
         Long assigneeId,
         String search,
+        LocalDate overdueBefore,
         Pageable pageable
     ) {
         String normalizedSearch = (search != null && !search.isBlank()) ? search.trim() : null;
         Page<TaskItem> pageResult = taskRepository.searchTasks(
-            projectId, status, priority, assigneeId, normalizedSearch, pageable
+            projectId, status, priority, assigneeId, normalizedSearch, overdueBefore, pageable
         );
         return new PagedTaskResponse(
             pageResult.getContent().stream().map(this::toTaskResponse).toList(),

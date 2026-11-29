@@ -33,4 +33,12 @@ public final class ProjectDtos {
         long completedTasks,
         Instant createdAt
     ) {}
+
+    public record UpdateProjectRequest(
+        @jakarta.validation.constraints.Size(min = 2, max = 120, message = "Project name must be between 2 and 120 characters")
+        String name,
+
+        @jakarta.validation.constraints.Size(max = 1000, message = "Description cannot exceed 1000 characters")
+        String description
+    ) {}
 }

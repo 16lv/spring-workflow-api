@@ -361,4 +361,107 @@ class TaskFlowIntegrationTest {
         mockMvc.perform(delete("/api/v1/projects/STAT-01").header(HttpHeaders.AUTHORIZATION, bearer))
             .andExpect(status().isNoContent());
     }
+
+    @Test
+    void ownerCanUpdateProjectAndOverdueTaskFilterExcludesCompletedOrFutureTasks() throws Exception {
+        AuthResponse ownerAuth = objectMapper.readValue(
+            mockMvc.perform(post("/api/v1/auth/register")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(new RegisterRequest(
+                        "owner-patch@example.org", "Patch Owner", "SecurePass123!", Role.MEMBER
+                    ))))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString(),
+            AuthResponse.class
+        );
+        AuthResponse otherAuth = objectMapper.readValue(
+            mockMvc.perform(post("/api/v1/auth/register")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(new RegisterRequest(
+                        "other-patch@example.org", "Other User", "SecurePass123!", Role.MEMBER
+                    ))))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString(),
+            AuthResponse.class
+        );
+        String ownerBearer = "Bearer " + ownerAuth.accessToken();
+
+        ProjectResponse proj = objectMapper.readValue(
+            mockMvc.perform(post("/api/v1/projects")
+                    .header(HttpHeaders.AUTHORIZATION, ownerBearer)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(new CreateProjectRequest(
+                        "OVR-01", "Initial Name", "Initial Description"
+                    ))))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString(),
+            ProjectResponse.class
+        );
+
+        mockMvc.perform(patch("/api/v1/projects/OVR-01")
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + otherAuth.accessToken())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(new UpdateProjectRequest("Hijack Name", null))))
+            .andExpect(status().isForbidden());
+
+        mockMvc.perform(patch("/api/v1/projects/OVR-01")
+                .header(HttpHeaders.AUTHORIZATION, ownerBearer)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(new UpdateProjectRequest("Updated Name", "Updated description"))))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.name").value("Updated Name"))
+            .andExpect(jsonPath("$.description").value("Updated description"));
+
+        TaskResponse overdueOpen = objectMapper.readValue(
+            mockMvc.perform(post("/api/v1/tasks")
+                    .header(HttpHeaders.AUTHORIZATION, ownerBearer)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(new CreateTaskRequest(
+                        proj.id(), "Overdue Open Item", null, TaskPriority.HIGH, LocalDate.now().minusDays(2), null
+                    ))))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString(),
+            TaskResponse.class
+        );
+        TaskResponse overdueDone = objectMapper.readValue(
+            mockMvc.perform(post("/api/v1/tasks")
+                    .header(HttpHeaders.AUTHORIZATION, ownerBearer)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(new CreateTaskRequest(
+                        proj.id(), "Overdue Already Done", null, TaskPriority.LOW, LocalDate.now().minusDays(3), null
+                    ))))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString(),
+            TaskResponse.class
+        );
+        mockMvc.perform(patch("/api/v1/tasks/{id}/status", overdueDone.id())
+                .header(HttpHeaders.AUTHORIZATION, ownerBearer)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(new StatusTransitionRequest(TaskStatus.IN_PROGRESS))))
+            .andExpect(status().isOk());
+        mockMvc.perform(patch("/api/v1/tasks/{id}/status", overdueDone.id())
+                .header(HttpHeaders.AUTHORIZATION, ownerBearer)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(new StatusTransitionRequest(TaskStatus.DONE))))
+            .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/v1/tasks")
+                .header(HttpHeaders.AUTHORIZATION, ownerBearer)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(new CreateTaskRequest(
+                    proj.id(), "Future Scheduled Item", null, TaskPriority.LOW, LocalDate.now().plusDays(5), null
+                ))))
+            .andExpect(status().isCreated());
+
+        mockMvc.perform(get("/api/v1/tasks")
+                .param("projectId", String.valueOf(proj.id()))
+                .param("overdueOnly", "true")
+                .header(HttpHeaders.AUTHORIZATION, ownerBearer))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.totalElements").value(1))
+            .andExpect(jsonPath("$.content[0].id").value(overdueOpen.id()));
+
+        mockMvc.perform(delete("/api/v1/projects/OVR-01").header(HttpHeaders.AUTHORIZATION, ownerBearer))
+            .andExpect(status().isNoContent());
+    }
 }
