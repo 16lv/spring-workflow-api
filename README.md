@@ -30,6 +30,7 @@ Stateless REST API for engineering project and task lifecycle tracking built wit
 | `POST` | `/api/v1/auth/login` | Public | Authenticate credentials |
 | `GET` / `POST` | `/api/v1/projects` | JWT | List projects or create a project |
 | `GET` | `/api/v1/projects/{code}` | JWT | Fetch project summary by code |
+| `GET` | `/api/v1/projects/{code}/stats` | JWT | Grouped task counts per workflow state scoped to a project |
 | `PATCH` | `/api/v1/projects/{code}` | Owner JWT | Rename or update project description (`403` otherwise) |
 | `DELETE` | `/api/v1/projects/{code}` | Owner JWT | Delete an owned project and its tasks (`204`, `403` otherwise) |
 | `GET` / `POST` | `/api/v1/tasks` | JWT | Filter paginated tasks (`?overdueOnly=true`, status, priority) or create a task |

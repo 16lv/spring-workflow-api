@@ -464,4 +464,63 @@ class TaskFlowIntegrationTest {
         mockMvc.perform(delete("/api/v1/projects/OVR-01").header(HttpHeaders.AUTHORIZATION, ownerBearer))
             .andExpect(status().isNoContent());
     }
+
+    @Test
+    void projectScopedTaskStatsReportsExactPerStatusCountsAnd404WhenMissing() throws Exception {
+        AuthResponse auth = objectMapper.readValue(
+            mockMvc.perform(post("/api/v1/auth/register")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(new RegisterRequest(
+                        "proj-stats@example.org", "Stats Lead", "SecurePass123!", Role.MEMBER
+                    ))))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString(),
+            AuthResponse.class
+        );
+        String bearer = "Bearer " + auth.accessToken();
+
+        ProjectResponse proj = objectMapper.readValue(
+            mockMvc.perform(post("/api/v1/projects")
+                    .header(HttpHeaders.AUTHORIZATION, bearer)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(new CreateProjectRequest(
+                        "PST-01", "Stats Scoped Project", "Count tasks per workflow state"
+                    ))))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString(),
+            ProjectResponse.class
+        );
+
+        TaskResponse task = objectMapper.readValue(
+            mockMvc.perform(post("/api/v1/tasks")
+                    .header(HttpHeaders.AUTHORIZATION, bearer)
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(new CreateTaskRequest(
+                        proj.id(), "Verify project stats", null, TaskPriority.MEDIUM, null, null
+                    ))))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString(),
+            TaskResponse.class
+        );
+
+        mockMvc.perform(patch("/api/v1/tasks/{id}/status", task.id())
+                .header(HttpHeaders.AUTHORIZATION, bearer)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(new StatusTransitionRequest(TaskStatus.IN_PROGRESS))))
+            .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/v1/projects/PST-01/stats")
+                .header(HttpHeaders.AUTHORIZATION, bearer))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.IN_PROGRESS").value(1))
+            .andExpect(jsonPath("$.BACKLOG").value(0))
+            .andExpect(jsonPath("$.DONE").value(0));
+
+        mockMvc.perform(get("/api/v1/projects/DOES-NOT-EXIST/stats")
+                .header(HttpHeaders.AUTHORIZATION, bearer))
+            .andExpect(status().isNotFound());
+
+        mockMvc.perform(delete("/api/v1/projects/PST-01").header(HttpHeaders.AUTHORIZATION, bearer))
+            .andExpect(status().isNoContent());
+    }
 }

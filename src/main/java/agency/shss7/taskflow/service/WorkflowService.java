@@ -179,11 +179,22 @@ public class WorkflowService {
 
     @Transactional(readOnly = true)
     public Map<TaskStatus, Long> getTaskStatusStats() {
+        return toStatusCountMap(taskRepository.countTasksByStatus());
+    }
+
+    @Transactional(readOnly = true)
+    public Map<TaskStatus, Long> getProjectTaskStats(String code) {
+        Project project = projectRepository.findByCodeIgnoreCase(code)
+            .orElseThrow(() -> new EntityNotFoundException("Project with code '" + code + "' not found"));
+        return toStatusCountMap(taskRepository.countTasksByStatusForProject(project.getId()));
+    }
+
+    private Map<TaskStatus, Long> toStatusCountMap(List<TaskItemRepository.StatusCount> rows) {
         Map<TaskStatus, Long> counts = new EnumMap<>(TaskStatus.class);
         for (TaskStatus status : TaskStatus.values()) {
             counts.put(status, 0L);
         }
-        for (TaskItemRepository.StatusCount row : taskRepository.countTasksByStatus()) {
+        for (TaskItemRepository.StatusCount row : rows) {
             counts.put(row.getStatus(), row.getCount());
         }
         return counts;

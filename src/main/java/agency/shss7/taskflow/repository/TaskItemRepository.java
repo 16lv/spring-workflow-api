@@ -72,4 +72,7 @@ public interface TaskItemRepository extends JpaRepository<TaskItem, Long> {
 
     @Query("SELECT t.status AS status, COUNT(t) AS count FROM TaskItem t GROUP BY t.status")
     List<StatusCount> countTasksByStatus();
+
+    @Query("SELECT t.status AS status, COUNT(t) AS count FROM TaskItem t WHERE t.project.id = :projectId GROUP BY t.status")
+    List<StatusCount> countTasksByStatusForProject(@Param("projectId") Long projectId);
 }

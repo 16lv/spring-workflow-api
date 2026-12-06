@@ -1,5 +1,6 @@
 package agency.shss7.taskflow.controller;
 
+import agency.shss7.taskflow.domain.TaskStatus;
 import agency.shss7.taskflow.dto.ProjectDtos.*;
 import agency.shss7.taskflow.service.WorkflowService;
 import jakarta.validation.Valid;
@@ -9,6 +10,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/v1/projects")
@@ -37,6 +39,11 @@ public class ProjectController {
     @GetMapping("/{code}")
     public ProjectResponse getProject(@PathVariable String code) {
         return workflowService.getProjectByCode(code);
+    }
+
+    @GetMapping("/{code}/stats")
+    public Map<TaskStatus, Long> getProjectStats(@PathVariable String code) {
+        return workflowService.getProjectTaskStats(code);
     }
 
     @PatchMapping("/{code}")
