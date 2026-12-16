@@ -90,11 +90,15 @@ public class WorkflowService {
         if (!project.getOwner().getEmail().equalsIgnoreCase(requesterEmail)) {
             throw new AccessDeniedException("Only the project owner can update project '" + project.getCode() + "'");
         }
-        if (request.name() != null && !request.name().isBlank()) {
-            project.setName(request.name());
+        if (request.name() != null) {
+            String trimmedName = request.name().trim();
+            if (trimmedName.isEmpty()) {
+                throw new IllegalArgumentException("Project name cannot be blank");
+            }
+            project.setName(trimmedName);
         }
         if (request.description() != null) {
-            project.setDescription(request.description());
+            project.setDescription(request.description().trim());
         }
         return toProjectResponse(projectRepository.save(project));
     }

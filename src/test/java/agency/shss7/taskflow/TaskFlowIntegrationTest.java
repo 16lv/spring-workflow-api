@@ -523,4 +523,49 @@ class TaskFlowIntegrationTest {
         mockMvc.perform(delete("/api/v1/projects/PST-01").header(HttpHeaders.AUTHORIZATION, bearer))
             .andExpect(status().isNoContent());
     }
+
+    @Test
+    void patchProjectTrimsValidFieldsAndRejectsBlankNameWith400() throws Exception {
+        AuthResponse auth = objectMapper.readValue(
+            mockMvc.perform(post("/api/v1/auth/register")
+                    .contentType(MediaType.APPLICATION_JSON)
+                    .content(objectMapper.writeValueAsString(new RegisterRequest(
+                        "patch-owner@example.org", "Patch Owner", "SecurePass123!", Role.MEMBER
+                    ))))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString(),
+            AuthResponse.class
+        );
+        String bearer = "Bearer " + auth.accessToken();
+
+        mockMvc.perform(post("/api/v1/projects")
+                .header(HttpHeaders.AUTHORIZATION, bearer)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(new CreateProjectRequest(
+                    "VAL-01", "Initial Name", "Initial notes"
+                ))))
+            .andExpect(status().isCreated());
+
+        mockMvc.perform(patch("/api/v1/projects/VAL-01")
+                .header(HttpHeaders.AUTHORIZATION, bearer)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(new UpdateProjectRequest(
+                    "  Updated Clean Name  ", "  Trimmed summary  "
+                ))))
+            .andExpect(status().isOk())
+            .andExpect(jsonPath("$.name").value("Updated Clean Name"))
+            .andExpect(jsonPath("$.description").value("Trimmed summary"));
+
+        mockMvc.perform(patch("/api/v1/projects/VAL-01")
+                .header(HttpHeaders.AUTHORIZATION, bearer)
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(objectMapper.writeValueAsString(new UpdateProjectRequest(
+                    "   ", null
+                ))))
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.fields.name").value("Project name cannot be blank"));
+
+        mockMvc.perform(delete("/api/v1/projects/VAL-01").header(HttpHeaders.AUTHORIZATION, bearer))
+            .andExpect(status().isNoContent());
+    }
 }
