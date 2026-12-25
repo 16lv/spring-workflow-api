@@ -1,60 +1,41 @@
 # spring-workflow-api
 
-Stateless REST API for engineering project and task lifecycle tracking built with **Java 21**, **Spring Boot 3.3**, **Spring Security** (HMAC-SHA256 JWT), **Spring Data JPA**, PostgreSQL/H2, and **OpenAPI / Swagger UI**.
-
-## Overview
-
-`spring-workflow-api` exposes authenticated endpoints for managing engineering projects and workflow tasks, enforcing valid state transitions inside the domain model and mapping errors cleanly onto RFC 7807 `ProblemDetail` payloads.
-
-## Features
-
-- **Stateless JWT authentication**: `/api/v1/auth/register` and `/api/v1/auth/login` hash passwords with BCrypt and issue HS256 JWT tokens validated per request via `JwtAuthenticationFilter`. Public sign-up always assigns `Role.MEMBER`.
-- **Enforced workflow state machine**: `TaskStatus` validates transitions (`BACKLOG -> IN_PROGRESS -> IN_REVIEW -> DONE`, plus `ARCHIVED`), returning HTTP `422` (`ProblemDetail`) when invalid state jumps are requested.
-- **Query efficiency (`@EntityGraph` & grouped rollups)**: Repository queries fetch `project` and `assignee`/`owner` relations eagerly when serialising responses, and `listProjects()` aggregates total/completed task counts in a single grouped JPQL query instead of per-project count lookups.
-- **Structured error responses**: `GlobalExceptionHandler` converts Bean Validation, missing entity (`404`), conflict (`409`), and workflow state errors (`422`) into RFC 7807 JSON payloads.
-
-## Technology Stack
-
-- Java 21 LTS
-- Spring Boot 3.3.5 (Web, Security, Validation, Data JPA)
-- `jjwt` 0.12.6 (HMAC-SHA256)
-- PostgreSQL 16 (Docker Compose) & H2 (PostgreSQL compatibility mode for default tests)
-- Springdoc OpenAPI / Swagger UI
+REST API for tracking projects and tasks with Java 21, Spring Boot 3.3, Spring Security (HS256 JWT), Spring Data JPA, and PostgreSQL/H2.
 
 ## Endpoints
 
-| Method | Path | Access | Purpose |
+| Method | Path | Auth | Notes |
 | :--- | :--- | :--- | :--- |
-| `GET` | `/api/v1/health` | Public | Service status check |
-| `POST` | `/api/v1/auth/register` | Public | Register `MEMBER` account and issue JWT |
-| `POST` | `/api/v1/auth/login` | Public | Authenticate credentials |
-| `GET` / `POST` | `/api/v1/projects` | JWT | List projects or create a project |
-| `GET` | `/api/v1/projects/{code}` | JWT | Fetch project summary by code |
-| `GET` | `/api/v1/projects/{code}/stats` | JWT | Grouped task counts per workflow state scoped to a project |
-| `PATCH` | `/api/v1/projects/{code}` | Owner JWT | Trim and update project name/description (`400` on blank name, `403` otherwise) |
-| `DELETE` | `/api/v1/projects/{code}` | Owner JWT | Delete an owned project and its tasks (`204`, `403` otherwise) |
-| `GET` / `POST` | `/api/v1/tasks` | JWT | Filter paginated tasks (`?overdueOnly=true`, status, priority) or create a task |
-| `GET` | `/api/v1/tasks/stats` | JWT | Grouped task counts across every workflow state |
-| `GET` | `/api/v1/tasks/{id}` | JWT | Fetch single task by ID |
-| `PATCH` | `/api/v1/tasks/{id}` | JWT | Update task metadata |
-| `PATCH` | `/api/v1/tasks/{id}/status` | JWT | Transition task workflow state |
-| `DELETE` | `/api/v1/tasks/{id}` | JWT | Delete task (`204`) |
+| `GET` | `/api/v1/health` | Public | Liveness check |
+| `POST` | `/api/v1/auth/register` | Public | Always assigns `Role.MEMBER`, returns JWT |
+| `POST` | `/api/v1/auth/login` | Public | BCrypt check, returns JWT |
+| `GET` / `POST` | `/api/v1/projects` | JWT | List projects with task counts or create one |
+| `GET` | `/api/v1/projects/{code}` | JWT | Project summary |
+| `GET` | `/api/v1/projects/{code}/stats` | JWT | Task counts grouped by status |
+| `PATCH` | `/api/v1/projects/{code}` | Owner | Trims and rejects blank names (`400`), `403` if not owner |
+| `DELETE` | `/api/v1/projects/{code}` | Owner | Removes owned project and tasks (`204`, `403` otherwise) |
+| `GET` / `POST` | `/api/v1/tasks` | JWT | Filter paginated tasks (`?overdueOnly=true`, status, priority) or create |
+| `GET` | `/api/v1/tasks/stats` | JWT | Task counts across workflow states |
+| `GET` / `PATCH` / `DELETE` | `/api/v1/tasks/{id}` | JWT | Read, update metadata, or delete (`204`) |
+| `PATCH` | `/api/v1/tasks/{id}/status` | JWT | Advance task status (`422` on invalid jumps) |
 
-## Usage Examples
+Swagger UI is served at `http://localhost:8080/swagger-ui.html`.
 
-Run the local integration suite on H2:
+## Running
+
+Run tests against H2 (PostgreSQL compatibility mode):
 
 ```bash
 mvn -B test
 ```
 
-Start PostgreSQL 16 + API container with Docker Compose:
+Run the API with PostgreSQL 16 via Docker Compose:
 
 ```bash
 docker compose up --build
 ```
 
-Register a user and inspect Swagger UI at `http://localhost:8080/swagger-ui.html`:
+Register an account:
 
 ```bash
 curl -X POST http://localhost:8080/api/v1/auth/register \
@@ -62,25 +43,13 @@ curl -X POST http://localhost:8080/api/v1/auth/register \
   -d '{"email":"engineer@example.org","displayName":"Jordan","password":"Password123!"}'
 ```
 
-## Project Structure
+## Key details
 
-```text
-spring-workflow-api/
-├── src/main/java/agency/shss7/taskflow/
-│   ├── controller/
-│   ├── domain/
-│   ├── dto/
-│   ├── repository/
-│   ├── security/
-│   └── service/
-├── src/main/resources/application.yml
-├── src/test/java/agency/shss7/taskflow/
-├── Dockerfile
-├── docker-compose.yml
-└── pom.xml
-```
+- `TaskStatus.canTransitionTo()` keeps moves inside the allowed workflow (`BACKLOG -> IN_PROGRESS -> IN_REVIEW -> DONE`, plus `ARCHIVED`) and maps invalid jumps to HTTP `422` RFC 7807 `ProblemDetail`.
+- Repository queries use `@EntityGraph` to fetch `project`, `assignee`, and `owner` in one query, and `listProjects()` uses a single grouped JPQL query for total and completed task counts.
+- `GlobalExceptionHandler` converts validation, missing entity (`404`), conflict (`409`), forbidden (`403`), and state-transition errors into `ProblemDetail` JSON.
 
-## Known Limitations & Future Improvements
+## Limitations
 
-- Default local configuration uses JPA `ddl-auto`; adding Flyway versioned SQL migrations is the next step for production schema evolution.
-- Access tokens are short-lived bearer JWTs with no server-side revocation or refresh-token rotation table yet.
+- Uses JPA `ddl-auto` locally; Flyway migrations are not configured yet.
+- Short-lived bearer JWTs only, with no refresh-token table or server-side revocation list.

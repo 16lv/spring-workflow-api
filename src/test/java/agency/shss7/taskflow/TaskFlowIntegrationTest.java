@@ -164,7 +164,7 @@ class TaskFlowIntegrationTest {
                 .content(objectMapper.writeValueAsString(projectReq)))
             .andExpect(status().isConflict());
 
-        // 8. Fetch task by ID directly and delete cleanly
+        // 8. Fetch task by ID and delete it
         mockMvc.perform(get("/api/v1/tasks/{id}", task.id())
                 .header(HttpHeaders.AUTHORIZATION, bearer))
             .andExpect(status().isOk())
